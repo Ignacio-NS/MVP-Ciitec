@@ -17,11 +17,12 @@ else
   echo "GPU NVIDIA: no detectada. Se usará solo CPU (más lento)."
 fi
 if [ -z "$MODELO" ]; then
-  MODELO=qwen3:4b
-  [ "$VRAM_GB" -ge 6 ] && MODELO=qwen3:8b
-  [ "$VRAM_GB" -ge 11 ] && MODELO=qwen3:14b
-  [ "$VRAM_GB" -ge 15 ] && MODELO=gpt-oss:20b
-  [ "$VRAM_GB" -ge 22 ] && MODELO=qwen3.8:27b
+  # Como máximo la mitad de la VRAM: el equipo sigue usable.
+  MODELO=qwen3:1.7b
+  [ "$VRAM_GB" -ge 6 ] && MODELO=qwen3:4b
+  [ "$VRAM_GB" -ge 14 ] && MODELO=qwen3:8b
+  [ "$VRAM_GB" -ge 22 ] && MODELO=gpt-oss:20b
+  [ "$VRAM_GB" -ge 40 ] && MODELO=qwen3.8:27b
 fi
 echo "Modelo: $MODELO"
 "${COMPOSE[@]}" --profile ia-local up -d ollama
@@ -32,5 +33,5 @@ cat <<EOT
 
 Listo. En el sistema (usuario admin): Motor de IA > Cambiar motor de IA
   Proveedor: Modelo local (Ollama / vLLM) · URL: http://ollama:11434/v1
-  Modelo: $MODELO · Ventana de contexto: 32768  →  Verificar modelo  →  Activar
+  Modelo: $MODELO · Ventana de contexto: 16384  →  Verificar modelo  →  Activar
 EOT

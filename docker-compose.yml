@@ -147,15 +147,21 @@ services:
   # o simplemente scripts\levantar_ia_local.bat. En el sistema: Motor de IA > "Modelo local"
   # con URL http://ollama:11434/v1. Guía completa: docs/GUIA_MODELOS_LOCALES.md
   ollama:
-    image: ollama/ollama:0.40.15
+    # OLLAMA_IMAGE permite usar una imagen ya descargada (p. ej. ollama/ollama:latest) y
+    # evitar bajar otra vez ~3 GB de librerías de GPU.
+    image: ${OLLAMA_IMAGE:-ollama/ollama:0.40.15}
     profiles: ["ia-local"]
     restart: unless-stopped
+    # Topes para no saturar el equipo (un PC de trabajo también corre Docker y el navegador).
+    mem_limit: ${OLLAMA_MEM_LIMIT:-8g}
+    cpus: ${OLLAMA_CPUS:-4}
     environment:
       # Ventana de contexto: Ollama corta la entrada sin avisar si es menor que lo que se
       # envía. Debe coincidir con LLM_CONTEXT_TOKENS (o "Ventana de contexto" en Motor de IA).
-      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-32768}
-      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}   # mantiene el modelo cargado entre SITREP
-      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}  # documentos en paralelo por modelo
+      # 16384 alcanza para el SITREP (el sistema redacta por secciones) y usa menos memoria.
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-16384}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-5m}     # libera la GPU tras 5 min sin uso
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-1}  # una petición a la vez (menos memoria)
     volumes:
       - ollama_data:/root/.ollama                      # modelos descargados (persisten)
     healthcheck:

@@ -23,11 +23,12 @@ if "!VRAM!"=="0" (echo GPU NVIDIA: no detectada. Se usara solo CPU ^(mas lento^)
 
 REM --- 2) Modelo segun la memoria disponible (si no se indico uno) ---
 if "%MODELO%"=="" (
-  set "MODELO=qwen3:4b"
-  if !VRAM_GB! GEQ 6 set "MODELO=qwen3:8b"
-  if !VRAM_GB! GEQ 11 set "MODELO=qwen3:14b"
-  if !VRAM_GB! GEQ 15 set "MODELO=gpt-oss:20b"
-  if !VRAM_GB! GEQ 22 set "MODELO=qwen3.8:27b"
+  REM Se elige un modelo que use como maximo la mitad de la VRAM: el PC sigue usable.
+  set "MODELO=qwen3:1.7b"
+  if !VRAM_GB! GEQ 6 set "MODELO=qwen3:4b"
+  if !VRAM_GB! GEQ 14 set "MODELO=qwen3:8b"
+  if !VRAM_GB! GEQ 22 set "MODELO=gpt-oss:20b"
+  if !VRAM_GB! GEQ 40 set "MODELO=qwen3.8:27b"
 )
 echo Modelo: !MODELO!
 
@@ -70,7 +71,7 @@ echo    Motor de IA ^> Cambiar motor de IA
 echo      Proveedor:            Modelo local (Ollama / vLLM)
 echo      URL:                  http://ollama:11434/v1
 echo      Modelo:               !MODELO!
-echo      Ventana de contexto:  32768
+echo      Ventana de contexto:  16384
 echo    Verificar modelo  y luego  Activar
 echo ======================================================================
 pause

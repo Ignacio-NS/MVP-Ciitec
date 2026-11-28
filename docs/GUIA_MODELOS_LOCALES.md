@@ -46,18 +46,23 @@ incluyen en el despliegue porque Ollama y vLLM cubren los dos escenarios que se 
 
 ## 3. Qué modelo usar según el hardware
 
-Modelos de pesos abiertos **disponibles hoy** en Ollama (verificado en noviembre de 2026),
-ordenados por la memoria que necesitan. La cifra de memoria es aproximada para la versión
-cuantizada que descarga Ollama, con 32k de ventana de contexto.
+Modelos de pesos abiertos **disponibles hoy** en Ollama (verificado en noviembre de 2026).
+La regla es elegir un modelo que use **como máximo la mitad de la memoria de la GPU**: así el
+equipo sigue usable (Docker, navegador, otras aplicaciones) y el modelo cabe entero en la GPU,
+que es lo que lo hace rápido. El script `levantar_ia_local` aplica esta regla solo.
 
-| Hardware del servidor | Modelo recomendado (Ollama) | Memoria aprox. | Evidencia en nuestras pruebas |
-|---|---|---|---|
-| Sin GPU, 16 GB de RAM | `qwen3:4b` | 4–6 GB RAM | Funciona, pero lento (minutos por SITREP). |
-| GPU de 6–8 GB (RTX 3060/4060) | `qwen3:8b` | 6–7 GB | — |
-| GPU de 12 GB (RTX 3080 12 GB / 4070) | `qwen3:14b` o `gemma4:12b` | 10–12 GB | — |
-| GPU de 16 GB (RTX 4080 / A4000) | **`gpt-oss:20b`** (por defecto del sistema) | 14–16 GB | 95 % de calidad en la QA de noviembre (mismos pesos, servidos por Groq). |
-| GPU de 24 GB (RTX 3090 / 4090 / A5000) | **`qwen3.8:27b`** | 18–22 GB | 100 % de calidad y 99,5 % de cifras correctas en la QA. |
-| Servidor 80 GB (A100 / H100) | `gpt-oss:120b` | ≈ 65 GB | 97,5–100 % de calidad en la QA. |
+| Memoria de la GPU (VRAM) | Modelo (Ollama) | Descarga | VRAM con 16k de ventana | Evidencia en nuestras pruebas |
+|---|---|---|---|---|
+| Sin GPU o menos de 6 GB | `qwen3:1.7b` | 1,4 GB | ≈ 3 GB (RAM) | Verificación del sistema: **COMPATIBLE**. |
+| 6–13 GB (RTX 3060 12 GB, 4060, 4070) | **`qwen3:4b`** | 2,5 GB | ≈ 5 GB | — |
+| 14–21 GB (RTX 4080 / A4000) | `qwen3:8b` | 5,2 GB | ≈ 8 GB | — |
+| 22–39 GB (RTX 3090 / 4090 / A5000) | `gpt-oss:20b` | 13 GB | ≈ 15 GB | 95 % de calidad en la QA de noviembre (mismos pesos, vía Groq). |
+| 40 GB o más (servidor) | `qwen3.8:27b` | 17 GB | ≈ 20 GB | 100 % de calidad y 99,5 % de cifras correctas en la QA. |
+| Servidor 80 GB (A100 / H100) | `gpt-oss:120b` | 65 GB | ≈ 70 GB | 97,5–100 % de calidad en la QA. |
+
+Con más memoria libre se puede subir un escalón (p. ej. `qwen3:8b` en una GPU de 12 GB), pero
+el PC queda más justo. Los modelos chicos redactan peor que los grandes: para la demo sirven;
+para producción conviene un servidor con `gpt-oss:20b` o superior.
 
 **Prueba de integración real (esta semana):** se levantó Ollama 0.40.15 sin GPU y se conectó
 el sistema con el modelo mínimo `qwen3:1.7b`. La verificación del sistema (JSON, extracción
@@ -108,13 +113,27 @@ docker compose exec ollama ollama list               # modelos descargados
 docker compose exec ollama nvidia-smi                # ¿el contenedor ve la GPU?
 ```
 
+### Cuidar el equipo
+
+El servicio `ollama` viene con topes para no saturar un PC de trabajo (se cambian en el `.env`):
+
+| Variable | Por defecto | Qué hace |
+|---|---|---|
+| `OLLAMA_CONTEXT_LENGTH` | 16384 | Ventana de contexto. Más ventana = más memoria. |
+| `OLLAMA_NUM_PARALLEL` | 1 | Peticiones simultáneas. Cada una suma memoria. |
+| `OLLAMA_KEEP_ALIVE` | 5m | Libera la GPU tras 5 minutos sin uso. |
+| `OLLAMA_MEM_LIMIT` / `OLLAMA_CPUS` | 8g / 4 | Tope de RAM y de núcleos del contenedor. |
+| `OLLAMA_IMAGE` | ollama/ollama:0.40.15 | Si ya hay una imagen de Ollama descargada (p. ej. `ollama/ollama:latest`), usarla evita bajar ~3 GB. |
+
+Para apagar la IA local y liberar todo: `docker compose stop ollama`.
+
 ### Activarlo en el sistema
 
 1. Entrar con el usuario **admin** y abrir **Motor de IA → Cambiar motor de IA**.
 2. Proveedor: **Modelo local (Ollama / vLLM)**.
 3. URL: `http://ollama:11434/v1`.
 4. Modelo: elegir de la lista (son los descargados). Para uno nuevo, escribir su nombre (p. ej. `qwen3:14b`) y usar el botón **Descargar «…» en el servidor**.
-5. Ventana de contexto: `32768` (debe coincidir con `OLLAMA_CONTEXT_LENGTH`).
+5. Ventana de contexto: `16384` (debe coincidir con `OLLAMA_CONTEXT_LENGTH`).
 6. **Verificar modelo**: corre un parte de prueba ficticio (JSON, hechos, resumen y cifras) y da un veredicto.
 7. **Activar**. Desde la siguiente generación, los SITREP se redactan con el modelo local.
 
@@ -123,9 +142,9 @@ También se puede dejar fijo en el `.env`:
 ```ini
 LLM_PROVIDER=local
 LOCAL_LLM_BASE_URL=http://ollama:11434/v1
-LOCAL_LLM_MODEL=gpt-oss:20b
-LLM_CONTEXT_TOKENS=32768
-OLLAMA_CONTEXT_LENGTH=32768
+LOCAL_LLM_MODEL=qwen3:4b
+LLM_CONTEXT_TOKENS=16384
+OLLAMA_CONTEXT_LENGTH=16384
 ```
 
 ---
@@ -179,7 +198,7 @@ docker compose logs -f vllm      # esperar "Application startup complete"
 
 | Síntoma | Causa | Solución |
 |---|---|---|
-| El SITREP sale incompleto o "olvida" documentos | La ventana de contexto de Ollama es menor que lo que se envía (Ollama corta sin avisar) | `OLLAMA_CONTEXT_LENGTH=32768` y la misma cifra en *Ventana de contexto* del Motor de IA. |
+| El SITREP sale incompleto o "olvida" documentos | La ventana de contexto de Ollama es menor que lo que se envía (Ollama corta sin avisar) | `OLLAMA_CONTEXT_LENGTH` (16384) y la misma cifra en *Ventana de contexto* del Motor de IA. |
 | Muy lento | Corre en CPU, o el modelo no cabe en la GPU | Ver `docker compose exec ollama ollama ps` (columna PROCESSOR). Usar un modelo más chico o el override de GPU. |
 | "El servicio no respondió a tiempo" | Modelo grande en hardware justo | Subir *Timeout por llamada (s)* en el Motor de IA (p. ej. 600). |
 | "No está descargado en el servidor local" | El modelo no existe en Ollama | Botón **Descargar «…» en el servidor** o `docker compose exec ollama ollama pull <modelo>`. |
