@@ -1,0 +1,14 @@
+# Ollama con GPU NVIDIA (se combina con docker-compose.yml):
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile ia-local up -d ollama
+# Requisitos: driver NVIDIA en el servidor y, en Linux, nvidia-container-toolkit.
+# En Windows basta Docker Desktop con WSL2 y el driver NVIDIA al día.
+# Comprobar que el contenedor ve la GPU:  docker compose exec ollama nvidia-smi
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

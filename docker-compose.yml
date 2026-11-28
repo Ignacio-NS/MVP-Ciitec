@@ -140,6 +140,30 @@ services:
       - ./infra/litellm/config.yaml:/app/config.yaml:ro
     extra_hosts: ["host.docker.internal:host-gateway"]
 
+  # IA LOCAL (on-premise): el modelo corre en este servidor y ningún documento sale de
+  # la red. No arranca por defecto:
+  #   docker compose --profile ia-local up -d ollama          (solo CPU)
+  #   docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile ia-local up -d ollama   (GPU NVIDIA)
+  # o simplemente scripts\levantar_ia_local.bat. En el sistema: Motor de IA > "Modelo local"
+  # con URL http://ollama:11434/v1. Guía completa: docs/GUIA_MODELOS_LOCALES.md
+  ollama:
+    image: ollama/ollama:0.40.15
+    profiles: ["ia-local"]
+    restart: unless-stopped
+    environment:
+      # Ventana de contexto: Ollama corta la entrada sin avisar si es menor que lo que se
+      # envía. Debe coincidir con LLM_CONTEXT_TOKENS (o "Ventana de contexto" en Motor de IA).
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-32768}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-30m}   # mantiene el modelo cargado entre SITREP
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}  # documentos en paralelo por modelo
+    volumes:
+      - ollama_data:/root/.ollama                      # modelos descargados (persisten)
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
   nginx:
     image: nginx:alpine
     restart: unless-stopped
@@ -158,3 +182,4 @@ volumes:
   redis_data:
   minio_data:
   ldap_data:
+  ollama_data:

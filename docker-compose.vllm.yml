@@ -1,0 +1,32 @@
+# vLLM: servidor de modelos para PRODUCCIÓN en un servidor con GPU NVIDIA dedicada.
+# Más rendimiento que Ollama con varios usuarios a la vez (batching continuo, multi-GPU).
+#   docker compose -f docker-compose.yml -f docker-compose.vllm.yml --profile ia-vllm up -d vllm
+# En el sistema: Motor de IA > "Modelo local" con URL http://vllm:8000/v1 y el modelo
+# VLLM_SERVED_NAME (por defecto gpt-oss-20b). Ver docs/GUIA_MODELOS_LOCALES.md.
+# La primera vez descarga el modelo desde Hugging Face (o úselo ya copiado en el volumen).
+services:
+  vllm:
+    image: vllm/vllm-openai:v0.33.0
+    profiles: ["ia-vllm"]
+    restart: unless-stopped
+    command:
+      - "--model=${VLLM_MODEL:-openai/gpt-oss-20b}"
+      - "--served-model-name=${VLLM_SERVED_NAME:-gpt-oss-20b}"
+      - "--max-model-len=${VLLM_MAX_LEN:-32768}"
+      - "--gpu-memory-utilization=${VLLM_GPU_UTIL:-0.90}"
+    environment:
+      HF_TOKEN: ${HF_TOKEN:-}            # solo si el modelo lo exige en Hugging Face
+      HF_HUB_OFFLINE: ${HF_HUB_OFFLINE:-0} # 1 = sin internet (modelo ya en el volumen)
+    volumes:
+      - vllm_cache:/root/.cache/huggingface
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+volumes:
+  vllm_cache:

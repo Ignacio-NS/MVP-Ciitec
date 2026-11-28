@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     llm_proveedores_permitidos: str = ""  # lista separada por comas; vacío = todos
     llm_config_cache_s: float = 15.0    # cada cuánto el worker relee la configuración de la BD
     # Modelo local (Ollama / vLLM) — LLM_PROVIDER=local
-    local_llm_base_url: str = "http://host.docker.internal:11434/v1"
+    local_llm_base_url: str = "http://ollama:11434/v1"  # servicio ollama (perfil ia-local)
     local_llm_model: str = "gpt-oss:20b"
     local_llm_api_key: str = ""
     # Anthropic (Claude) — adaptador nativo, LLM_PROVIDER=anthropic

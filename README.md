@@ -153,6 +153,18 @@ modelo, operación, latencia y tokens (nunca el contenido). Cada versión del SI
 guarda qué modelo la redactó (`briefing_versiones.modelo_llm`) y el Robot QA lo lee
 de `GET /api/info` para su manifiesto.
 
+## IA local (on-premise)
+
+Para información Reservada o Secreta el SITREP se genera con un modelo que corre en el propio
+servidor; ningún documento sale de la red. Guía completa (Ollama, vLLM, llama.cpp, LM Studio,
+qué modelo usar según la GPU, instalación sin internet): [docs/GUIA_MODELOS_LOCALES.md](docs/GUIA_MODELOS_LOCALES.md).
+
+```bat
+scripts\levantar_ia_local.bat        :: detecta la GPU, levanta Ollama y descarga el modelo
+```
+
+Luego, en *Motor de IA*: proveedor **Modelo local**, URL `http://ollama:11434/v1`, *Verificar modelo* y *Activar*.
+
 ## Pruebas QA de motores de IA
 
 `benchmark_llm/correr_qa_motores.bat` genera el mismo SITREP con cada motor de IA (claves en `benchmark_llm/.env`, que Git ignora) y guarda cada corrida en `benchmark_llm/resultados/`. La API monta esa carpeta solo lectura y la pantalla **Pruebas QA** (mismos roles que ven el Motor de IA) muestra el resumen por motor (tiempo, calidad, cifras correctas y costo estimado), cada corrida y el SITREP que generó.
