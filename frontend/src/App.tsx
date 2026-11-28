@@ -1,8 +1,9 @@
-import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Link, NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "./auth";
 import { useTheme } from "./theme";
 import { Icon } from "./components/icons";
 import { iniciales, ribbonLeyenda } from "./components/ui";
+import { FASES, useGeneracion } from "./generacion";
 import Login from "./views/Login";
 import Cargar from "./views/Cargar";
 import Briefings from "./views/Briefings";
@@ -15,6 +16,37 @@ import PruebasQA, { PruebaQADetalle } from "./views/PruebasQA";
 const ROLES_AUDITORIA = ["Auditor", "Oficial de Seguridad", "Administrador del Sistema"];
 // Ver el motor de IA activo: los mismos roles; cambiarlo: solo el Administrador del Sistema.
 const ROLES_MOTOR_IA = ROLES_AUDITORIA;
+
+// Avance de la generación del SITREP visible desde cualquier pestaña del sistema.
+function IndicadorGeneracion() {
+  const { gen, enCurso, marcarVisto } = useGeneracion();
+  const loc = useLocation();
+  if (!gen.visible || loc.pathname.startsWith("/cargar")) return null;
+  if (enCurso) {
+    const fase = FASES[Math.min(gen.phase, 4)];
+    return (
+      <Link to="/cargar" className="pill pill--generando genind" title="Ver el progreso de la generación">
+        <span className="pill__dot" />
+        Generando SITREP · {fase} ({Math.min(gen.phase + 1, 5)}/5)
+      </Link>
+    );
+  }
+  if (gen.visto) return null;
+  if (gen.pipeEstado === "ok" && gen.briefingId) {
+    return (
+      <Link to={`/briefings/${gen.briefingId}`} className="pill pill--listo genind" onClick={marcarVisto}>
+        <span className="pill__dot" />
+        SITREP listo · Ver
+      </Link>
+    );
+  }
+  return (
+    <Link to="/cargar" className="pill pill--borrador genind" onClick={marcarVisto}>
+      <span className="pill__dot" />
+      Error en la generación · Ver
+    </Link>
+  );
+}
 
 function Layout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
@@ -73,6 +105,8 @@ function Layout({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="topbar__spacer" />
+
+        <IndicadorGeneracion />
 
         <div className="themeswitch" title="Modo claro/oscuro">
           <Icon name="sun" className={"themeswitch__ico" + (tema === "light" ? " is-on" : "")} />

@@ -31,6 +31,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(r.usuario);
   }
   function logout() {
+    // El progreso de generación guardado en la pestaña trae nombres de documentos: se borra.
+    try {
+      Object.keys(sessionStorage)
+        .filter((k) => k.startsWith("sitrep.generacion."))
+        .forEach((k) => sessionStorage.removeItem(k));
+    } catch {
+      /* sin almacenamiento */
+    }
     setToken(null);
     setUser(null);
     location.href = "/login";
