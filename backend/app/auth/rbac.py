@@ -13,6 +13,8 @@ _ORDEN_NIVEL = {"PUBLICO": 0, "RESERVADO": 1, "SECRETO": 2}
 ROLES_AUDITORIA = {"Auditor", "Oficial de Seguridad", "Administrador del Sistema"}
 # Roles que pueden aprobar versiones de briefing (RF-007).
 ROLES_APROBACION = {"Comandante", "Asesor de Operaciones", "Oficial de Operaciones"}
+# Único rol que puede marcar inconsistencias como resueltas (HU-002).
+ROLES_RESOLVER_INCONSISTENCIAS = {"Comandante"}
 # Roles que pueden CAMBIAR el motor de IA desde la interfaz (proveedor/modelo/clave).
 ROLES_CONFIG_IA = {"Administrador del Sistema"}
 # Roles que pueden VER qué motor de IA está activo (sin claves).

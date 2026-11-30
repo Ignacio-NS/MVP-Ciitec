@@ -10,6 +10,10 @@ import io
 import os
 import subprocess
 import tempfile
+import zipfile
+from email import policy as politica_correo
+from email.parser import BytesParser
+from xml.etree import ElementTree
 
 # Firmas de archivo: .docx es un ZIP (PK\x03\x04); .doc 97-2003 es OLE2.
 _ZIP_MAGIC = b"PK\x03\x04"
@@ -99,6 +103,85 @@ def _texto_correo(data: bytes, nombre: str) -> str:
 
 def _texto_plano(data: bytes) -> str:
     return data.decode("utf-8", errors="ignore")
+
+
+# ---------------------------------------------------------------------------
+#  Autor declarado en los metadatos (HU-003). Nunca se deduce del contenido.
+# ---------------------------------------------------------------------------
+_NS_AUTOR = (
+    ("{http://purl.org/dc/elements/1.1/}creator", "autor"),
+    ("{http://schemas.openxmlformats.org/package/2006/metadata/core-properties}lastModifiedBy",
+     "última modificación por"),
+)
+_CORE_XML_MAX = 1024 * 1024
+_AUTOR_MAX = 200
+
+
+def _autor_ooxml(data: bytes, formato: str) -> tuple[str, str] | None:
+    """Lee docProps/core.xml directamente: python-docx y openpyxl pueden inventar un
+    autor por defecto cuando el archivo no declara ninguno."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        if z.getinfo("docProps/core.xml").file_size > _CORE_XML_MAX:
+            return None
+        raiz = ElementTree.fromstring(z.read("docProps/core.xml"))
+    # En Excel solo se usa el creador; en Word, si falta, quien modificó por última vez.
+    for etiqueta, rotulo in _NS_AUTOR if formato == "Word" else _NS_AUTOR[:1]:
+        nodo = raiz.find(etiqueta)
+        if nodo is not None and (nodo.text or "").strip():
+            return nodo.text, f"{formato}: {rotulo}"
+    return None
+
+
+def _autor_pdf(data: bytes) -> tuple[str, str] | None:
+    from pypdf import PdfReader
+
+    meta = PdfReader(io.BytesIO(data)).metadata
+    return (str(meta.author), "PDF: /Author") if meta and meta.author else None
+
+
+def _autor_correo(data: bytes, nombre: str) -> tuple[str, str] | None:
+    if nombre.lower().endswith(".msg"):
+        import extract_msg
+
+        with tempfile.NamedTemporaryFile(suffix=".msg", delete=False) as tmp:
+            tmp.write(data)
+            ruta = tmp.name
+        try:
+            msg = extract_msg.openMsg(ruta)
+            try:
+                remitente = msg.sender
+            finally:
+                msg.close()
+        finally:
+            os.unlink(ruta)
+    else:
+        remitente = BytesParser(policy=politica_correo.default).parsebytes(data, headersonly=True)["From"]
+    return (str(remitente), "Correo: remitente (From)") if remitente else None
+
+
+def extraer_autor(data: bytes, tipo: str, nombre_archivo: str) -> dict[str, str] | None:
+    """{"autor", "origen"} del autor que declara el archivo, o None si no lo declara.
+
+    Es informativo y puede ser inexacto. Un archivo dañado nunca interrumpe la carga.
+    """
+    ext = os.path.splitext(nombre_archivo)[1].lower()
+    try:
+        if ext == ".docx":
+            hallado = _autor_ooxml(data, "Word")
+        elif ext in (".xlsx", ".xlsm"):
+            hallado = _autor_ooxml(data, "Excel")
+        elif (tipo or "").upper() == "PDF":
+            hallado = _autor_pdf(data)
+        elif ext in (".eml", ".msg"):
+            hallado = _autor_correo(data, nombre_archivo)
+        else:
+            hallado = None
+        if not hallado:
+            return None
+        valor = " ".join(hallado[0].replace("\x00", "").split())[:_AUTOR_MAX]
+    except Exception:  # noqa: BLE001 — metadatos ausentes o ilegibles
+        return None
+    return {"autor": valor, "origen": hallado[1]} if valor else None
 
 
 def extraer_texto(data: bytes, tipo: str, nombre_archivo: str) -> str:

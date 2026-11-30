@@ -74,6 +74,8 @@ export const api = {
   getInconsistencias: (id: string) => request(`/briefings/${id}/inconsistencias`),
   getTrazabilidad: (id: string) => request(`/briefings/${id}/trazabilidad`),
   aprobar: (versionId: string) => request(`/briefings/versiones/${versionId}/aprobar`, { method: "POST" }),
+  resolverInconsistencia: (incId: string, nota: string) =>
+    request(`/briefings/inconsistencias/${incId}/resolver`, { method: "POST", body: JSON.stringify({ nota }) }),
   exportar: (id: string, formato: string, version_id?: string | null): Promise<Blob> =>
     request(`/briefings/${id}/exportar`, {
       method: "POST",

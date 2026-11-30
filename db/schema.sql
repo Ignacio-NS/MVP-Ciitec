@@ -23,7 +23,7 @@ CREATE TYPE tipo_inconsistencia AS ENUM ('DUPLICADO', 'CONTRADICCION', 'DESACTUA
 CREATE TYPE formato_export      AS ENUM ('PDF', 'WORD', 'TEXTO');               -- RF-008
 CREATE TYPE accion_audit        AS ENUM ('LOGIN', 'INGESTA', 'GENERACION', 'EDICION', 'APROBACION',
                                          'EXPORTACION', 'CONSULTA_CLASIFICADA', 'RECONSTRUCCION',
-                                         'CONFIG_IA'); -- RNF-003
+                                         'CONFIG_IA', 'RESOLUCION_INCONSISTENCIA'); -- RNF-003
 
 -- =====================================================================
 --  IDENTIDAD Y CONTROL DE ACCESO  (RNF-001, RNF-002)
@@ -161,6 +161,9 @@ CREATE TABLE inconsistencias (
     descripcion     TEXT NOT NULL,
     hechos_involucrados JSONB NOT NULL DEFAULT '[]'::jsonb, -- ids de hechos
     resuelto        BOOLEAN NOT NULL DEFAULT FALSE,
+    resuelto_por    UUID REFERENCES usuarios(id),       -- HU-002
+    resuelto_en     TIMESTAMPTZ,
+    nota_resolucion TEXT,
     detectado_en    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

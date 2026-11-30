@@ -16,7 +16,9 @@ from ..auth import rbac
 from ..auth.deps import CurrentUser, get_current_user
 from ..db import get_db
 from ..models import Fuente
+from ..pipeline import ingesta
 from .seguridad import exigir_nivel
+from .usuarios_comun import nombres_usuarios
 
 router = APIRouter(prefix="/fuentes", tags=["fuentes"])
 
@@ -33,7 +35,16 @@ def _tipo(nombre: str) -> str:
     return _EXT_TIPO.get(os.path.splitext(nombre)[1].lower(), "OTRO")
 
 
-def _fuente_dict(f: Fuente) -> dict:
+def _procedencia(f: Fuente, nombres: dict[str, str]) -> dict:
+    """Quién subió el documento, cuándo, y el autor que declaran sus metadatos (HU-003)."""
+    return {
+        "subido_en": f.subido_en.isoformat() if f.subido_en else None,
+        "subido_por_nombre": nombres.get(str(f.subido_por)),
+        "autor_documento": (f.metadatos or {}).get("autor_documento"),
+    }
+
+
+def _fuente_dict(f: Fuente, nombres: dict[str, str]) -> dict:
     return {
         "id": str(f.id),
         "nombre_archivo": f.nombre_archivo,
@@ -41,7 +52,7 @@ def _fuente_dict(f: Fuente) -> dict:
         "nivel_clasificacion": f.nivel_clasificacion,
         "unidad": f.unidad,
         "estado": f.estado,
-        "subido_en": f.subido_en.isoformat() if f.subido_en else None,
+        **_procedencia(f, nombres),
     }
 
 
@@ -71,9 +82,13 @@ async def subir(
             # (idempotente: reprocesar reemplaza sus hechos no referenciados).
             existente.estado = "PENDIENTE"
             existente.nivel_clasificacion = nivel_clasificacion
+            # Quién y cuándo se conservan los de la primera carga; solo se completa el autor.
+            if "autor_documento" not in (existente.metadatos or {}):
+                autor = ingesta.extraer_autor(data, existente.tipo, existente.nombre_archivo)
+                existente.metadatos = {**(existente.metadatos or {}), "autor_documento": autor}
             db.commit()
             db.refresh(existente)
-            creadas.append(_fuente_dict(existente))
+            creadas.append(_fuente_dict(existente, nombres_usuarios(db, [existente.subido_por])))
             continue
 
         key = f"{uuid.uuid4()}/{file.filename}"
@@ -88,11 +103,12 @@ async def subir(
             unidad=user.unidad,  # la fuente queda asociada a la unidad de quien la sube (RNF-001)
             estado="PENDIENTE",
             subido_por=uuid.UUID(user.id),
+            metadatos={"autor_documento": ingesta.extraer_autor(data, _tipo(file.filename), file.filename)},
         )
         db.add(f)
         db.commit()
         db.refresh(f)
-        creadas.append(_fuente_dict(f))
+        creadas.append(_fuente_dict(f, nombres_usuarios(db, [f.subido_por])))
     return {"fuentes": creadas}
 
 
@@ -104,7 +120,8 @@ def listar(user: CurrentUser = Depends(get_current_user), db: Session = Depends(
     if not rbac.es_transversal(user.roles):
         q = q.where((Fuente.unidad == user.unidad) | (Fuente.unidad.is_(None)))
     filas = db.execute(q).scalars().all()
-    return {"fuentes": [_fuente_dict(f) for f in filas]}
+    nombres = nombres_usuarios(db, [f.subido_por for f in filas])
+    return {"fuentes": [_fuente_dict(f, nombres) for f in filas]}
 
 
 @router.get("/{fuente_id}")
@@ -113,7 +130,7 @@ def detalle(fuente_id: str, user: CurrentUser = Depends(get_current_user), db: S
     if f is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Fuente no encontrada")
     exigir_nivel(db, user, f.nivel_clasificacion, entidad_tipo="fuente", entidad_id=str(f.id), unidad_recurso=f.unidad)
-    return _fuente_dict(f)
+    return _fuente_dict(f, nombres_usuarios(db, [f.subido_por]))
 
 
 @router.get("/{fuente_id}/texto")
@@ -133,6 +150,7 @@ def texto(fuente_id: str, user: CurrentUser = Depends(get_current_user), db: Ses
         "nivel_clasificacion": f.nivel_clasificacion,
         "unidad": f.unidad,
         "estado": f.estado,
+        **_procedencia(f, nombres_usuarios(db, [f.subido_por])),
         "texto_extraido": f.texto_extraido or "",
     }
 

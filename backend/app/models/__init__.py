@@ -42,7 +42,7 @@ TipoInconsistencia = ENUM("DUPLICADO", "CONTRADICCION", "DESACTUALIZADO", "INCOM
 FormatoExport = ENUM("PDF", "WORD", "TEXTO", name="formato_export", create_type=False)
 AccionAudit = ENUM(
     "LOGIN", "INGESTA", "GENERACION", "EDICION", "APROBACION", "EXPORTACION",
-    "CONSULTA_CLASIFICADA", "RECONSTRUCCION", "CONFIG_IA",
+    "CONSULTA_CLASIFICADA", "RECONSTRUCCION", "CONFIG_IA", "RESOLUCION_INCONSISTENCIA",
     name="accion_audit", create_type=False,
 )
 
@@ -151,6 +151,9 @@ class Inconsistencia(Base):
     descripcion = Column(Text, nullable=False)
     hechos_involucrados = Column(JSONB, nullable=False, default=list)
     resuelto = Column(Boolean, nullable=False, default=False)
+    resuelto_por = Column(UUID(as_uuid=True), ForeignKey("usuarios.id"))
+    resuelto_en = Column(DateTime(timezone=True))
+    nota_resolucion = Column(Text)
     detectado_en = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 

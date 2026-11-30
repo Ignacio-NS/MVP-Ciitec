@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api } from "../api";
+import { api, mensajeError } from "../api";
 import { useAuth } from "../auth";
 import { EdHojas, HojasLectura } from "../components/HojasAdicionales";
 import { Icon } from "../components/icons";
@@ -521,16 +521,99 @@ function FuenteChip({ hecho, onAbrir }: { hecho: any; onAbrir: (h: any) => void 
   );
 }
 
+// Estado de una inconsistencia (HU-002): quién la resolvió o, para el Comandante, el
+// formulario con nota obligatoria. Una resolución no se puede deshacer.
+function ResolucionInc({
+  inc,
+  puedeResolver,
+  onResolver,
+}: {
+  inc: any;
+  puedeResolver: boolean;
+  onResolver: (incId: string, nota: string) => Promise<void>;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const [nota, setNota] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState("");
+
+  if (inc.resuelto) {
+    return (
+      <div className="cell-sub" style={{ marginTop: 8 }}>
+        <span className="pill pill--aprobado">
+          <span className="pill__dot" />
+          Resuelta
+        </span>{" "}
+        por {inc.resuelto_por_nombre || "—"} · {fmtFecha(inc.resuelto_en)}
+        {inc.nota_resolucion && <div style={{ marginTop: 4 }}>Nota: {inc.nota_resolucion}</div>}
+      </div>
+    );
+  }
+  if (!puedeResolver) {
+    return <div className="hint" style={{ marginTop: 8 }}>Pendiente de resolución por el Comandante</div>;
+  }
+  if (!abierto) {
+    return (
+      <button className="btn btn--secondary btn--sm" style={{ marginTop: 8 }} onClick={() => setAbierto(true)}>
+        Marcar como resuelta
+      </button>
+    );
+  }
+
+  async function confirmar() {
+    setEnviando(true);
+    setError("");
+    try {
+      await onResolver(inc.id, nota.trim());
+    } catch (e) {
+      setError(mensajeError(e));
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 8 }}>
+      <textarea
+        className="input"
+        style={{ width: "100%" }}
+        maxLength={1000}
+        autoFocus
+        placeholder="Nota de resolución (obligatoria, mínimo 3 caracteres)"
+        value={nota}
+        onChange={(e) => setNota(e.target.value)}
+      />
+      <div className="row gap2" style={{ marginTop: 6 }}>
+        <button
+          className="btn btn--primary btn--sm"
+          disabled={enviando || nota.trim().length < 3}
+          onClick={confirmar}
+        >
+          Confirmar resolución
+        </button>
+        <button className="btn btn--ghost btn--sm" disabled={enviando} onClick={() => setAbierto(false)}>
+          Cancelar
+        </button>
+        <span className="hint">No se puede deshacer.</span>
+      </div>
+      {error && <div className="hint" style={{ color: "var(--inc-con)", marginTop: 4 }}>{error}</div>}
+    </div>
+  );
+}
+
 // Un grupo colapsable de inconsistencias del mismo tipo, con archivos origen.
 function IncGrupo({
   tipo,
   items,
   onAbrir,
   defaultOpen,
+  puedeResolver,
+  onResolver,
 }: {
   tipo: string;
   items: any[];
   onAbrir: (h: any) => void;
+  puedeResolver: boolean;
+  onResolver: (incId: string, nota: string) => Promise<void>;
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(!!defaultOpen);
@@ -560,6 +643,7 @@ function IncGrupo({
                     ))}
                   </div>
                 )}
+                <ResolucionInc inc={i} puedeResolver={puedeResolver} onResolver={onResolver} />
               </div>
             </div>
           ))}
@@ -589,6 +673,8 @@ export default function Briefing() {
   const [guardando, setGuardando] = useState(false);
 
   const puedeAprobar = user?.roles?.some((r) => ROLES_APROBACION.includes(r));
+  const puedeResolver = !!user?.roles?.includes("Comandante");
+  const pendientes = inc.filter((i) => !i.resuelto).length;
 
   async function recargar() {
     const [det, vs, ins, trz] = await Promise.all([
@@ -657,8 +743,17 @@ export default function Briefing() {
     setReconstruido(await api.reconstruir(id, new Date(at).toISOString()));
   }
   async function aprobar(versionId: string) {
-    await api.aprobar(versionId);
+    try {
+      await api.aprobar(versionId);
+    } catch (e) {
+      alert(mensajeError(e));
+    }
     await recargar();
+  }
+  async function resolverInc(incId: string, nota: string) {
+    await api.resolverInconsistencia(incId, nota);
+    const ins = await api.getInconsistencias(id);
+    setInc(ins.inconsistencias || []);
   }
   async function toggleDiff() {
     if (verDiff) {
@@ -961,7 +1056,10 @@ export default function Briefing() {
                   <Icon name="alert-circle" className="card__icon" style={{ color: "var(--inc-con)" }} />
                   Inconsistencias detectadas
                 </div>
-                <span className="hint">{inc.length}</span>
+                <span className="hint">
+                  {inc.length}
+                  {inc.length > 0 && ` · ${pendientes} sin resolver`}
+                </span>
               </div>
               <div className="card__body">
                 {inc.length === 0 ? (
@@ -975,6 +1073,8 @@ export default function Briefing() {
                         items={inc.filter((i) => i.tipo === tipo)}
                         onAbrir={abrirFuente}
                         defaultOpen={idx === 0}
+                        puedeResolver={puedeResolver}
+                        onResolver={resolverInc}
                       />
                     ))}
                   </div>
@@ -1043,6 +1143,11 @@ export default function Briefing() {
                 )}
               </div>
               <div className="card__body">
+                {pendientes > 0 && versiones.some((v) => !v.aprobado_en) && (
+                  <p className="hint" style={{ marginBottom: "var(--sp-4)" }}>
+                    Aprobación bloqueada: {pendientes} inconsistencia(s) sin resolver.
+                  </p>
+                )}
                 <div className="stack" style={{ gap: "var(--sp-4)" }}>
                   {versiones.map((v) => (
                     <div
@@ -1064,6 +1169,8 @@ export default function Briefing() {
                           ) : puedeAprobar ? (
                             <button
                               className="btn btn--primary btn--sm"
+                              disabled={pendientes > 0}
+                              title={pendientes > 0 ? "Hay inconsistencias sin resolver" : undefined}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 aprobar(v.id);
@@ -1081,8 +1188,13 @@ export default function Briefing() {
                           </div>
                         )}
                         <div className="cell-sub mono" style={{ marginTop: 2, fontSize: 11 }}>
-                          {v.aprobado_en ? "Aprobada " + fmtFecha(v.aprobado_en) : "Creada " + fmtFecha(v.creado_en)}
+                          Creada por {v.generado_por_nombre || "—"} · {fmtFecha(v.creado_en)}
                         </div>
+                        {v.aprobado_en && (
+                          <div className="cell-sub mono" style={{ marginTop: 2, fontSize: 11 }}>
+                            Aprobada por {v.aprobado_por_nombre || "—"} · {fmtFecha(v.aprobado_en)}
+                          </div>
+                        )}
                         {v.modelo_llm && (
                           <div className="cell-sub mono" style={{ marginTop: 2, fontSize: 11 }} title="Motor de IA que redactó esta versión">
                             IA: {v.modelo_llm}

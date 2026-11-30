@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import Response, StreamingResponse
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select, update
 from sqlalchemy.orm import Session
 
 from .. import audit, storage
@@ -33,11 +33,12 @@ from ..models import (
     VersionBulletHecho,
 )
 from ..pipeline import exportacion, ingesta, sintesis
-from ..schemas.api import CrearBriefingIn, EditarVersionIn, ExportarIn
+from ..schemas.api import CrearBriefingIn, EditarVersionIn, ExportarIn, ResolverInconsistenciaIn
 from ..schemas.llm import HojaAdicional
 from ..worker import lanzar_generacion
 from .fuentes import _EXT_TIPO, _tipo
 from .seguridad import exigir_nivel
+from .usuarios_comun import nombres_usuarios
 
 router = APIRouter(prefix="/briefings", tags=["briefings"])
 
@@ -80,6 +81,16 @@ def _version_activa(db: Session, briefing_id, at: datetime | None = None) -> Bri
     if at is not None:
         q = q.where(BriefingVersion.creado_en <= at)
     return db.execute(q.order_by(desc(BriefingVersion.creado_en)).limit(1)).scalar_one_or_none()
+
+
+def _autoria(v: BriefingVersion, nombres: dict[str, str]) -> dict:
+    """Quién creó y quién aprobó una versión (HU-004)."""
+    return {
+        "generado_por": str(v.generado_por) if v.generado_por else None,
+        "generado_por_nombre": nombres.get(str(v.generado_por)),
+        "aprobado_por": str(v.aprobado_por) if v.aprobado_por else None,
+        "aprobado_por_nombre": nombres.get(str(v.aprobado_por)),
+    }
 
 
 # ---------------- Generación ----------------
@@ -190,10 +201,11 @@ def versiones(
     filas = db.execute(
         select(BriefingVersion).where(BriefingVersion.briefing_id == b.id).order_by(BriefingVersion.numero_version)
     ).scalars().all()
+    nombres = nombres_usuarios(db, [u for v in filas for u in (v.generado_por, v.aprobado_por)])
     return {"versiones": [{
         "id": str(v.id), "numero_version": v.numero_version,
         "comentario_cambio": v.comentario_cambio,
-        "aprobado_por": str(v.aprobado_por) if v.aprobado_por else None,
+        **_autoria(v, nombres),
         "aprobado_en": v.aprobado_en.isoformat() if v.aprobado_en else None,
         "creado_en": v.creado_en.isoformat() if v.creado_en else None,
         "modelo_llm": v.modelo_llm,
@@ -211,6 +223,7 @@ def version_n(briefing_id: str, numero: int, user: CurrentUser = Depends(get_cur
     if v is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Versión no encontrada")
     return {"id": str(v.id), "numero_version": v.numero_version, "contenido": v.contenido,
+            **_autoria(v, nombres_usuarios(db, [v.generado_por, v.aprobado_por])),
             "creado_en": v.creado_en.isoformat() if v.creado_en else None, "modelo_llm": v.modelo_llm}
 
 
@@ -319,6 +332,14 @@ def aprobar(
     b = db.get(Briefing, v.briefing_id)
     # Aprobar exige acceso por nivel y unidad al briefing (RNF-001).
     exigir_nivel(db, user, b.nivel_clasificacion, entidad_tipo="briefing", entidad_id=str(b.id), unidad_recurso=b.unidad)
+    # HU-002: cualquier inconsistencia sin resolver, de cualquier tipo, bloquea la aprobación.
+    pendientes = db.execute(select(func.count()).select_from(Inconsistencia).where(
+        Inconsistencia.briefing_id == b.id, Inconsistencia.resuelto.is_(False))).scalar_one()
+    if pendientes:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"No se puede aprobar: hay {pendientes} inconsistencia(s) sin resolver",
+        )
     v.aprobado_por = uuid.UUID(user.id)
     v.aprobado_en = datetime.now(timezone.utc)
     b.estado = "APROBADO"
@@ -338,12 +359,53 @@ def inconsistencias(briefing_id: str, user: CurrentUser = Depends(get_current_us
     filas = db.execute(select(Inconsistencia).where(Inconsistencia.briefing_id == uuid.UUID(briefing_id))).scalars().all()
     todos_ids = [hid for i in filas for hid in (i.hechos_involucrados or [])]
     detalle = _hechos_detalle(db, todos_ids)
+    nombres = nombres_usuarios(db, [i.resuelto_por for i in filas])
     return {"inconsistencias": [{
         "id": str(i.id), "tipo": i.tipo, "severidad": i.severidad,
         "descripcion": i.descripcion, "hechos_involucrados": i.hechos_involucrados,
         "hechos": [detalle[str(h)] for h in (i.hechos_involucrados or []) if str(h) in detalle],
         "resuelto": i.resuelto,
+        "resuelto_por_nombre": nombres.get(str(i.resuelto_por)),
+        "resuelto_en": i.resuelto_en.isoformat() if i.resuelto_en else None,
+        "nota_resolucion": i.nota_resolucion,
     } for i in filas]}
+
+
+@router.post("/inconsistencias/{inconsistencia_id}/resolver")
+def resolver_inconsistencia(
+    inconsistencia_id: uuid.UUID,
+    body: ResolverInconsistenciaIn,
+    user: CurrentUser = Depends(require_roles(*rbac.ROLES_RESOLVER_INCONSISTENCIAS)),
+    db: Session = Depends(get_db),
+):
+    """El Comandante marca una inconsistencia como resuelta, con nota (HU-002).
+
+    No se puede deshacer ni reescribir: el UPDATE solo afecta filas aún pendientes.
+    """
+    inc = db.get(Inconsistencia, inconsistencia_id)
+    b = db.get(Briefing, inc.briefing_id) if inc is not None else None
+    if b is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Inconsistencia no encontrada")
+    exigir_nivel(db, user, b.nivel_clasificacion, entidad_tipo="briefing", entidad_id=str(b.id), unidad_recurso=b.unidad)
+
+    cambio = db.execute(
+        update(Inconsistencia)
+        .where(Inconsistencia.id == inc.id, Inconsistencia.resuelto.is_(False))
+        .values(resuelto=True, resuelto_por=uuid.UUID(user.id),
+                resuelto_en=datetime.now(timezone.utc), nota_resolucion=body.nota)
+    )
+    if cambio.rowcount != 1:
+        db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "La inconsistencia ya estaba resuelta")
+    # La resolución y su registro de auditoría se confirman en la misma transacción.
+    audit.registrar(
+        db, accion="RESOLUCION_INCONSISTENCIA", actor_id=user.id,
+        entidad_tipo="inconsistencia", entidad_id=str(inc.id),
+        detalle={"briefing_id": str(b.id), "tipo": inc.tipo, "nota": body.nota},
+        nivel_afectado=b.nivel_clasificacion, commit=False,
+    )
+    db.commit()
+    return {"ok": True, "id": str(inc.id), "resuelto": True}
 
 
 # ---------------- Trazabilidad (RF-006) ----------------

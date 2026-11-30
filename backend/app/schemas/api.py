@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class LoginIn(BaseModel):
@@ -43,6 +43,20 @@ class EditarVersionIn(BaseModel):
     contenido: dict
     base_version: int | None = None  # versión desde la que se editó (default: la activa)
     comentario: str | None = None
+
+
+class ResolverInconsistenciaIn(BaseModel):
+    """Nota obligatoria con la que el Comandante resuelve una inconsistencia (HU-002)."""
+
+    nota: str = Field(max_length=1000)
+
+    @field_validator("nota")
+    @classmethod
+    def _nota_con_contenido(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 3:
+            raise ValueError("La nota debe tener al menos 3 caracteres")
+        return v
 
 
 class SitrepPaginasIn(BaseModel):

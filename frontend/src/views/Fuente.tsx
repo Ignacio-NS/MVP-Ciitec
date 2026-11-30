@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { api } from "../api";
 import { Icon } from "../components/icons";
-import { Badge } from "../components/ui";
+import { Badge, fmtFecha } from "../components/ui";
 
 // Vista de fuente (RF-006): muestra el texto extraído del documento origen y resalta
 // la cita textual (texto_origen) del hecho desde el que se llegó (trazabilidad).
@@ -83,6 +83,13 @@ export default function Fuente() {
               </div>
               <h1 className="page-title">{f.nombre_archivo}</h1>
               {f.unidad && <p className="page-sub">Unidad: {f.unidad}</p>}
+              <p className="page-sub">
+                Subido por: {f.subido_por_nombre || "—"} · {fmtFecha(f.subido_en)}
+              </p>
+              <p className="page-sub" title="Dato declarado por el archivo; puede ser inexacto">
+                Autor (metadatos):{" "}
+                {f.autor_documento ? `${f.autor_documento.autor} — ${f.autor_documento.origen}` : "No disponible"}
+              </p>
             </div>
           </div>
 
