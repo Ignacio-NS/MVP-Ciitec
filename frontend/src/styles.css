@@ -447,7 +447,6 @@ a{color:var(--accent);text-decoration:none}
 .trace-bullet:hover,.trace-bullet.is-lit{background:var(--accent-weak)}
 .trace-bullet .trace-id{font-family:var(--font-mono);font-size:10px;color:var(--text-muted);margin-left:6px;padding:1px 5px;border:1px solid var(--border);border-radius:99px;white-space:nowrap}
 .trace-bullet:hover .trace-id,.trace-bullet.is-lit .trace-id{border-color:var(--accent-border);color:var(--accent)}
-.trace-panel{position:sticky;top:88px}
 .trace-link{display:flex;flex-direction:column;gap:6px;padding:11px 13px;border:1px solid var(--border);border-radius:var(--r);background:var(--surface-2);transition:var(--speed)}
 .trace-link.is-lit{border-color:var(--accent);background:var(--accent-weak);box-shadow:0 0 0 1px var(--accent-border)}
 .trace-link__h{font-size:var(--tx-sm);font-weight:600;display:flex;align-items:center;gap:7px}
@@ -598,7 +597,7 @@ textarea.input{height:auto;min-height:60px;padding:8px 12px;resize:vertical;line
 /* ============================================================
    TRAZABILIDAD (scroll propio) + INCONSISTENCIAS (agrupadas) + VISTA FUENTE
    ============================================================ */
-/* Panel de trazabilidad: sticky con scroll propio para que no arrastre toda la página. */
+/* Panel de trazabilidad: fijo en su lugar (no sigue el scroll) y con scroll propio para no alargar la página. */
 .trace-panel{display:flex;flex-direction:column;max-height:calc(100vh - 110px)}
 .trace-panel__body{overflow-y:auto}
 .trace-link{cursor:pointer}
