@@ -10,9 +10,9 @@ from __future__ import annotations
 _ORDEN_NIVEL = {"PUBLICO": 0, "RESERVADO": 1, "SECRETO": 2}
 
 # Roles con acceso al audit log (RNF-003).
-ROLES_AUDITORIA = {"Auditor", "Oficial de Seguridad", "Administrador del Sistema"}
+ROLES_AUDITORIA = {"Auditor", "Administrador del Sistema"}
 # Roles que pueden aprobar versiones de briefing (RF-007).
-ROLES_APROBACION = {"Comandante", "Asesor de Operaciones", "Oficial de Operaciones"}
+ROLES_APROBACION = {"Comandante", "Oficial de Operaciones"}
 # Único rol que puede marcar inconsistencias como resueltas (HU-002).
 ROLES_RESOLVER_INCONSISTENCIAS = {"Comandante"}
 # Roles que pueden CAMBIAR el motor de IA desde la interfaz (proveedor/modelo/clave).
@@ -20,8 +20,8 @@ ROLES_CONFIG_IA = {"Administrador del Sistema"}
 # Roles que pueden VER qué motor de IA está activo (sin claves).
 ROLES_VER_CONFIG_IA = ROLES_CONFIG_IA | ROLES_AUDITORIA
 # Roles que trascienden la unidad: ven recursos de cualquier unidad (RNF-001).
-# El mando, la auditoría/seguridad y la administración no quedan segmentados por unidad.
-ROLES_TRANSVERSAL = {"Comandante", "Auditor", "Oficial de Seguridad", "Administrador del Sistema"}
+# El mando, la auditoría y la administración no quedan segmentados por unidad.
+ROLES_TRANSVERSAL = {"Comandante", "Auditor", "Administrador del Sistema"}
 
 
 def nivel_ok(habilitacion: str, clasificacion: str) -> bool:

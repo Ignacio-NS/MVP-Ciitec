@@ -13,7 +13,7 @@ import Auditoria from "./views/Auditoria";
 import MotorIA from "./views/MotorIA";
 import PruebasQA, { PruebaQADetalle } from "./views/PruebasQA";
 
-const ROLES_AUDITORIA = ["Auditor", "Oficial de Seguridad", "Administrador del Sistema"];
+const ROLES_AUDITORIA = ["Auditor", "Administrador del Sistema"];
 // Ver el motor de IA activo: los mismos roles; cambiarlo: solo el Administrador del Sistema.
 const ROLES_MOTOR_IA = ROLES_AUDITORIA;
 

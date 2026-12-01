@@ -6,7 +6,7 @@ import { EdHojas, HojasLectura } from "../components/HojasAdicionales";
 import { Icon } from "../components/icons";
 import { Badge, Pill, Tag, fmtFecha } from "../components/ui";
 
-const ROLES_APROBACION = ["Comandante", "Administrador del Sistema"];
+const ROLES_APROBACION = ["Comandante", "Oficial de Operaciones"];
 const SECCIONES: { key: string; titulo: string; icon: string }[] = [
   { key: "personal", titulo: "Personal", icon: "personal" },
   { key: "inteligencia", titulo: "Inteligencia", icon: "inteligencia" },

@@ -1,7 +1,7 @@
 """
 Router del motor de IA: ver y cambiar el proveedor/modelo desde la interfaz.
 
-- Ver (Administrador, Auditor, Oficial de Seguridad): configuración efectiva,
+- Ver (Administrador, Auditor): configuración efectiva,
   catálogo de proveedores e historial. Nunca se devuelve una API key.
 - Cambiar (solo Administrador del Sistema, y solo si LLM_CONFIG_UI=true):
   activar una configuración nueva o volver al .env. Cada cambio queda en el

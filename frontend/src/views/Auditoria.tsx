@@ -4,7 +4,7 @@ import { useAuth } from "../auth";
 import { Icon } from "../components/icons";
 import { Badge, fmtFecha } from "../components/ui";
 
-const ROLES_AUDITORIA = ["Auditor", "Oficial de Seguridad", "Administrador del Sistema"];
+const ROLES_AUDITORIA = ["Auditor", "Administrador del Sistema"];
 
 export default function Auditoria() {
   const { user } = useAuth();

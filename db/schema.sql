@@ -42,7 +42,7 @@ CREATE TABLE usuarios (
 
 CREATE TABLE roles (
     id          SMALLINT PRIMARY KEY,
-    nombre      TEXT NOT NULL UNIQUE                     -- Oficial de Operaciones, Analista, Asesor, Comandante, Auditor, Administrador, Oficial de Seguridad
+    nombre      TEXT NOT NULL UNIQUE                     -- Oficial de Operaciones, Comandante, Auditor, Administrador del Sistema
 );
 
 CREATE TABLE usuario_roles (

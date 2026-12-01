@@ -5,9 +5,9 @@ import { Icon } from "../components/icons";
 import { fmtFecha } from "../components/ui";
 import { ContenidoSitrep } from "./ContenidoSitrep";
 
-// Ver el motor activo: Administrador, Auditor y Oficial de Seguridad. Cambiarlo: solo el
+// Ver el motor activo: Administrador y Auditor. Cambiarlo: solo el
 // Administrador del Sistema (el backend lo vuelve a exigir: esto solo ordena la interfaz).
-const ROLES_VER = ["Auditor", "Oficial de Seguridad", "Administrador del Sistema"];
+const ROLES_VER = ["Auditor", "Administrador del Sistema"];
 
 type Preset = {
   nombre: string;
@@ -368,7 +368,7 @@ export default function MotorIA() {
             <div className="empty__title">Acceso restringido</div>
             <p style={{ maxWidth: "46ch", margin: "0 auto" }}>
               La configuración del motor de IA está disponible para el <strong>Administrador del Sistema</strong>.
-              Auditor y Oficial de Seguridad pueden consultarla.
+              El Auditor puede consultarla.
             </p>
           </div>
         </div>

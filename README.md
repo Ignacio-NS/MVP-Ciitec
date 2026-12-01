@@ -47,13 +47,13 @@ Contraseña por defecto: `demo1234` (variable `LDAP_DEMO_PASSWORD`).
 | Usuario | Rol | Habilitación |
 |---|---|---|
 | operaciones | Oficial de Operaciones | RESERVADO |
-| analista | Analista de Operaciones | RESERVADO |
+| analista | Sin rol (pruebas de acceso por unidad) | RESERVADO |
 | comandante | Comandante | SECRETO |
 | auditor | Auditor | SECRETO |
 | admin | Administrador del Sistema | SECRETO |
 
 Flujo: **Cargar → Generar → Exportar**. La vista de Auditoría es solo para roles
-auditor/seguridad/admin.
+auditor y admin.
 
 ## Mapeo requerimiento → componente
 
@@ -115,7 +115,7 @@ nativo para Claude. Qué modelo responde lo decide la **configuración efectiva*
 1. **Interfaz** (Administrador del Sistema → *Motor de IA*): elegir proveedor y modelo,
    probar la conexión y activar. Se aplica a la próxima generación sin reiniciar; la
    clave se guarda cifrada y cada cambio queda en la auditoría (`CONFIG_IA`).
-   Auditor y Oficial de Seguridad pueden verla, no cambiarla.
+   El Auditor puede verla, no cambiarla.
 2. **`.env` del servidor** (`LLM_PROVIDER` + variables `LLM_*`): respaldo cuando la
    interfaz no tiene nada activo. `LLM_CONFIG_UI=false` bloquea la interfaz y
    `LLM_PROVEEDORES_PERMITIDOS` limita qué proveedores se pueden elegir.
