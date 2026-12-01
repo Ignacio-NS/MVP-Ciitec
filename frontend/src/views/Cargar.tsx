@@ -70,10 +70,13 @@ export default function Cargar() {
     if (generando) return;
     setAviso("");
     const lote = files;
+    // Sin archivos nuevos solo se puede reintentar con los de la generación fallida.
+    const fuenteIds = !lote.length && pipeEstado === "err" ? gen.fuenteIds : [];
+    if (!lote.length && !fuenteIds?.length) return;
     requestAnimationFrame(() =>
       pipeRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
     );
-    const r = await iniciar({ files: lote, nivel, titulo, online });
+    const r = await iniciar({ files: lote, nivel, titulo, online, fuenteIds });
     if (!vivo.current) return; // el usuario se fue a otra pestaña: la generación sigue igual
     if (r !== "error") setFiles((f) => f.filter((x) => !lote.includes(x)));
     setCola(await pendientes());
@@ -261,7 +264,7 @@ export default function Cargar() {
                         Ver SITREP generado
                       </Link>
                     )}
-                    {pipeEstado === "err" && (
+                    {pipeEstado === "err" && (files.length > 0 || gen.fuenteIds?.length > 0) && (
                       <button className="btn btn--secondary" onClick={generar}>
                         <Icon name="sync" />
                         Reintentar
@@ -321,11 +324,14 @@ export default function Cargar() {
               <button
                 className="btn btn--primary btn--lg btn--block"
                 onClick={generar}
-                disabled={generando}
+                disabled={generando || files.length === 0}
               >
                 <Icon name="bolt" />
                 Cargar → Generar → Exportar
               </button>
+              <p className="hint" style={{ textAlign: "center" }}>
+                El SITREP usa solo los documentos que adjunte aquí.
+              </p>
               <p className="hint" style={{ textAlign: "center" }}>
                 5 etapas · Ingestar → Normalizar → Extraer → Detectar → Sintetizar
               </p>

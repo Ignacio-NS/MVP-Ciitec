@@ -24,6 +24,7 @@ export const FASES = ["Ingestar", "Normalizar", "Extraer", "Detectar", "Sintetiz
 export type Generacion = {
   taskId: string | null;
   briefingId: string | null;
+  fuenteIds: string[]; // documentos adjuntados en esta generación (se usan al reintentar)
   titulo: string;
   log: LogLine[];
   phase: number; // 0..5 (5 = completado)
@@ -34,7 +35,7 @@ export type Generacion = {
 };
 
 const VACIA: Generacion = {
-  taskId: null, briefingId: null, titulo: "", log: [], phase: 0, errIdx: null,
+  taskId: null, briefingId: null, fuenteIds: [], titulo: "", log: [], phase: 0, errIdx: null,
   pipeEstado: "run", visible: false, visto: true,
 };
 const MAX_LOG = 400;
@@ -42,7 +43,9 @@ const MAX_LOG = 400;
 type Ctx = {
   gen: Generacion;
   enCurso: boolean;
-  iniciar: (o: { files: File[]; nivel: string; titulo: string; online: boolean }) => Promise<"ok" | "cola" | "error">;
+  iniciar: (o: {
+    files: File[]; nivel: string; titulo: string; online: boolean; fuenteIds?: string[];
+  }) => Promise<"ok" | "cola" | "error">;
   marcarVisto: () => void;
   descartar: () => void;
 };
@@ -233,11 +236,12 @@ export function GeneracionProvider({ children }: { children: ReactNode }) {
     else document.title = base;
   }, [enCurso, gen.phase, gen.visible, gen.visto, gen.pipeEstado]);
 
-  const iniciar: Ctx["iniciar"] = useCallback(async ({ files, nivel, titulo, online }) => {
+  const iniciar: Ctx["iniciar"] = useCallback(async ({ files, nivel, titulo, online, fuenteIds = [] }) => {
     cerrarWs();
-    setGen(conLinea({ ...VACIA, titulo, visible: true, visto: false }, "Iniciando síntesis · nivel " + nivel, "accent"));
+    setGen(conLinea({ ...VACIA, titulo, fuenteIds, visible: true, visto: false }, "Iniciando síntesis · nivel " + nivel, "accent"));
     const actualizar = (f: (x: Generacion) => Generacion) => setGen(f);
     try {
+      let ids = fuenteIds;
       // 1) Cargar los documentos preparados (RF-001). Sin red → cola offline.
       if (files.length) {
         if (!online) {
@@ -248,10 +252,14 @@ export function GeneracionProvider({ children }: { children: ReactNode }) {
         }
         actualizar((x) => conLinea(x, `Subiendo ${files.length} documento${files.length === 1 ? "" : "s"}…`));
         const r = await api.upload(files, nivel);
-        actualizar((x) => conLinea(x, `Cargados ${r.fuentes?.length ?? files.length} documentos.`, "ok"));
+        // Dos archivos idénticos devuelven la misma fuente: se cuenta una sola vez.
+        ids = Array.from(new Set<string>((r.fuentes ?? []).map((f: { id: string }) => String(f.id))));
+        actualizar((x) => conLinea({ ...x, fuenteIds: ids }, `Cargados ${r.fuentes?.length ?? files.length} documentos.`, "ok"));
       }
+      // El servidor interpreta una lista vacía como "todos los documentos": nunca se envía así.
+      if (!ids.length) throw new Error("Adjunte al menos un documento para generar el SITREP.");
       // 2) Crear el SITREP (RF-004) y seguir el progreso por WebSocket.
-      const r = await api.createBriefing(titulo);
+      const r = await api.createBriefing(titulo, ids); // solo con los documentos adjuntados
       const taskId = String(r.task_id);
       actualizar((x) => conLinea({ ...x, taskId, briefingId: String(r.briefing_id) },
         `Generación encolada (${r.fuentes} fuentes). Procesando… Puede seguir usando el sistema: el progreso se ve arriba.`, "accent"));
